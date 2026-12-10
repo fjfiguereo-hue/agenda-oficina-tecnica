@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Agenda Oficina Técnica · El Puerto Global</title>
+  <meta name="theme-color" content="#1F3670">
+  <link rel="icon" href="icono.png">
+  <link rel="apple-touch-icon" href="icono.png">
+  <link rel="manifest" href="manifest.json">
+  <link rel="stylesheet" href="styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.15/index.global.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@fullcalendar/core@6.1.15/locales/es.global.min.js"></script>
+  <script src="config.js"></script>
+</head>
+<body>
+
+  <!-- ENTRAR -->
+  <section id="pantalla-login" class="pantalla-acceso" hidden>
+    <form id="form-login" class="tarjeta-acceso">
+      <img src="logo.png" alt="El Puerto Global" class="logo-acceso">
+      <h1>Agenda Oficina Técnica</h1>
+      <label>Correo
+        <input type="email" name="email" autocomplete="username" required>
+      </label>
+      <label>Contraseña
+        <input type="password" name="clave" autocomplete="current-password" required>
+      </label>
+      <p class="error" id="error-login" hidden></p>
+      <button type="submit" class="btn primario">Entrar</button>
+      <p class="nota">¿Has olvidado la contraseña? Pide a tu responsable que la restablezca.</p>
+    </form>
+  </section>
+
+  <!-- CAMBIAR CONTRASEÑA OBLIGATORIO -->
+  <section id="pantalla-cambio" class="pantalla-acceso" hidden>
+    <form id="form-cambio" class="tarjeta-acceso">
+      <img src="logo.png" alt="El Puerto Global" class="logo-acceso">
+      <h1>Elige tu contraseña</h1>
+      <p class="nota">Es tu primer acceso o te han restablecido la contraseña. Elige una nueva de al menos 8 caracteres.</p>
+      <label>Contraseña temporal
+        <input type="password" name="actual" autocomplete="current-password" required>
+      </label>
+      <label>Nueva contraseña
+        <input type="password" name="nueva" autocomplete="new-password" minlength="8" required>
+      </label>
+      <label>Repite la nueva contraseña
+        <input type="password" name="repetir" autocomplete="new-password" minlength="8" required>
+      </label>
+      <p class="error" hidden></p>
+      <button type="submit" class="btn primario">Guardar y entrar</button>
+      <button type="button" class="btn enlace" data-salir>Salir</button>
+    </form>
+  </section>
+
+  <!-- APLICACIÓN -->
+  <section id="pantalla-app" hidden>
+    <header class="cabecera">
+      <img src="logo.png" alt="El Puerto Global" class="logo-cabecera">
+      <div class="titulo-app">
+        <strong>Agenda Oficina Técnica</strong>
+        <span id="quien"></span>
+      </div>
+      <div class="acciones-cabecera">
+        <label id="filtro-persona" class="filtro" hidden>
+          <span>Ver</span>
+          <select id="sel-persona"><option value="">Todo el equipo</option></select>
+        </label>
+        <button id="btn-usuarios" class="btn secundario" hidden>Usuarios</button>
+        <details class="menu-usuario">
+          <summary class="btn secundario" aria-label="Menú de usuario">☰</summary>
+          <div class="menu-desplegable">
+            <button type="button" id="btn-mi-clave">Cambiar mi contraseña</button>
+            <button type="button" data-salir>Salir</button>
+          </div>
+        </details>
+      </div>
+    </header>
+
+    <div class="barra-leyenda">
+      <ul class="leyenda" id="leyenda"></ul>
+      <span class="aviso-rol" id="aviso-rol"></span>
+    </div>
+
+    <main id="calendario"></main>
+
+    <button id="btn-nueva" class="btn-flotante" aria-label="Nueva cita">+ <span>Nueva</span></button>
+  </section>
+
+  <!-- DIÁLOGO CITA -->
+  <dialog id="dlg-cita">
+    <form id="form-cita" method="dialog">
+      <h2 id="titulo-dlg-cita">Nueva cita</h2>
+      <p class="autor-cita" id="autor-cita" hidden></p>
+      <label>Título
+        <input name="titulo" maxlength="150" required placeholder="Ej.: Inspección obra C/ Larga">
+      </label>
+      <fieldset class="tipos" id="tipos-cita">
+        <legend>Tipo</legend>
+      </fieldset>
+      <label class="check"><input type="checkbox" name="todoElDia"> Todo el día</label>
+      <div class="dos-columnas">
+        <label>Inicio <input name="inicio" type="datetime-local" required></label>
+        <label>Fin <input name="fin" type="datetime-local" required></label>
+      </div>
+      <label>Ubicación
+        <input name="ubicacion" maxlength="200" placeholder="Dirección, sala o zona">
+      </label>
+      <label>Descripción
+        <textarea name="descripcion" rows="3" maxlength="2000" placeholder="Detalles, asistentes, expediente…"></textarea>
+      </label>
+      <p class="error" hidden></p>
+      <div class="botones">
+        <button type="button" class="btn peligro" id="btn-borrar" hidden>Borrar</button>
+        <span class="espaciador"></span>
+        <button type="button" class="btn secundario" data-cerrar>Cancelar</button>
+        <button type="submit" class="btn primario" id="btn-guardar">Guardar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- DIÁLOGO USUARIOS -->
+  <dialog id="dlg-usuarios" class="ancho">
+    <div class="contenido-dlg">
+      <h2>Usuarios</h2>
+      <div class="tabla-scroll">
+        <table class="tabla-usuarios">
+          <thead><tr><th>Nombre</th><th>Correo</th><th>Rol</th><th>Estado</th><th></th></tr></thead>
+          <tbody id="lista-usuarios"></tbody>
+        </table>
+      </div>
+      <form id="form-usuario" class="form-nuevo-usuario">
+        <h3>Añadir usuario</h3>
+        <div class="tres-columnas">
+          <label>Nombre <input name="nombre" maxlength="80" required></label>
+          <label>Correo <input name="email" type="email" required></label>
+          <label>Rol
+            <select name="rol">
+              <option value="tecnico">Técnico</option>
+              <option value="admin">Administrador</option>
+              <option value="jefe">Jefe</option>
+            </select>
+          </label>
+        </div>
+        <p class="nota">Técnico: ve sus citas. Administrador: ve sus citas y gestiona usuarios. Jefe: ve todas las citas, gestiona usuarios y recibe los avisos por correo.</p>
+        <p class="error" hidden></p>
+        <div class="botones">
+          <span class="espaciador"></span>
+          <button type="button" class="btn secundario" data-cerrar>Cerrar</button>
+          <button type="submit" class="btn primario">Añadir</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- DIÁLOGO CONTRASEÑA TEMPORAL -->
+  <dialog id="dlg-clave">
+    <div class="contenido-dlg">
+      <h2>Contraseña temporal</h2>
+      <p id="texto-clave"></p>
+      <p class="clave-temporal" id="valor-clave"></p>
+      <p class="nota">Se le pedirá cambiarla al entrar. Esta contraseña no se volverá a mostrar.</p>
+      <div class="botones"><span class="espaciador"></span><button class="btn primario" data-cerrar>Entendido</button></div>
+    </div>
+  </dialog>
+
+  <!-- DIÁLOGO CAMBIAR MI CONTRASEÑA -->
+  <dialog id="dlg-mi-clave">
+    <form id="form-mi-clave">
+      <h2>Cambiar mi contraseña</h2>
+      <label>Contraseña actual <input type="password" name="actual" autocomplete="current-password" required></label>
+      <label>Nueva contraseña <input type="password" name="nueva" autocomplete="new-password" minlength="8" required></label>
+      <label>Repite la nueva <input type="password" name="repetir" autocomplete="new-password" minlength="8" required></label>
+      <p class="error" hidden></p>
+      <div class="botones">
+        <span class="espaciador"></span>
+        <button type="button" class="btn secundario" data-cerrar>Cancelar</button>
+        <button type="submit" class="btn primario">Guardar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="cargando" class="cargando" hidden><span></span></div>
+  <div id="aviso" class="aviso" role="status" hidden></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
