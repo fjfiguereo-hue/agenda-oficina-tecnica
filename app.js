@@ -91,6 +91,8 @@
     if (estado.usuario.debeCambiar) { mostrarPantalla('cambio'); return; }
     mostrarPantalla('app');
     const u = estado.usuario;
+    btnTg.hidden = !u.telegramDisponible;
+    if (!btnTg.hidden) pintarTelegram();
     $('#quien').textContent = u.nombre + ' · ' + ROLES[u.rol];
     const gestor = u.rol === 'admin' || u.rol === 'jefe';
     $('#btn-usuarios').hidden = !gestor;
@@ -154,6 +156,89 @@
   $('#form-mi-clave').addEventListener('submit', async (ev) => {
     ev.preventDefault();
     if (await cambiarClave(ev.target)) { $('#dlg-mi-clave').close(); avisar('Contraseña cambiada.'); }
+  });
+
+  // ------------------------------------------------------------ avisos en Telegram
+  const btnTg = document.createElement('button');
+  btnTg.type = 'button';
+  btnTg.id = 'btn-telegram';
+  btnTg.textContent = 'Avisos en el móvil (Telegram)';
+  btnTg.hidden = true;
+  $('#btn-mi-clave').after(btnTg);
+
+  const dlgTg = document.createElement('dialog');
+  dlgTg.id = 'dlg-telegram';
+  dlgTg.innerHTML = `
+    <form method="dialog">
+      <h2>Avisos en el móvil</h2>
+      <div data-paso="inactivo">
+        <p>Recibe un aviso en Telegram cada vez que te asignen una reunión, cita, salida o inspección.</p>
+        <ol style="padding-left:20px;line-height:1.5">
+          <li>Pulsa <b>Abrir Telegram</b> y, en el chat del bot, pulsa <b>Iniciar</b>.</li>
+          <li>Vuelve aquí y pulsa <b>Ya he pulsado Iniciar</b>.</li>
+        </ol>
+        <p class="nota">Necesitas tener Telegram instalado en el móvil.</p>
+      </div>
+      <div data-paso="activo" hidden>
+        <p>✅ Los avisos de Telegram están <b>activados</b> en tu cuenta.</p>
+        <p class="nota">Si cambias de móvil o de cuenta de Telegram, desactívalos y vuelve a activarlos.</p>
+      </div>
+      <p class="error" hidden></p>
+      <div class="botones" style="flex-wrap:wrap">
+        <button type="button" class="btn peligro" data-tg="quitar" hidden>Desactivar</button>
+        <span class="espaciador"></span>
+        <button type="button" class="btn secundario" data-tg="cerrar">Cerrar</button>
+        <a class="btn secundario" data-tg="abrir" target="_blank" rel="noopener" style="text-decoration:none;display:inline-block">Abrir Telegram</a>
+        <button type="button" class="btn primario" data-tg="vincular">Ya he pulsado Iniciar</button>
+      </div>
+    </form>`;
+  document.body.append(dlgTg);
+  const formTg = $('form', dlgTg);
+  const tgBtn = n => $(`[data-tg="${n}"]`, dlgTg);
+
+  function pintarTelegram() {
+    const activo = !!estado.usuario.telegram;
+    $('[data-paso="inactivo"]', dlgTg).hidden = activo;
+    $('[data-paso="activo"]', dlgTg).hidden = !activo;
+    tgBtn('quitar').hidden = !activo;
+    tgBtn('abrir').hidden = tgBtn('vincular').hidden = activo;
+    btnTg.textContent = 'Avisos en el móvil (Telegram)' + (activo ? ' ✓' : '');
+  }
+
+  btnTg.addEventListener('click', async () => {
+    $('.menu-usuario').open = false;
+    mostrarError(formTg, '');
+    pintarTelegram();
+    tgBtn('abrir').removeAttribute('href');
+    dlgTg.showModal();
+    if (!estado.usuario.telegram) {
+      try {
+        const r = await api('telegramEnlace');
+        tgBtn('abrir').href = r.url;
+      } catch (e) { mostrarError(formTg, e.message); }
+    }
+  });
+  tgBtn('cerrar').addEventListener('click', () => dlgTg.close());
+  tgBtn('vincular').addEventListener('click', async () => {
+    mostrarError(formTg, '');
+    const b = tgBtn('vincular');
+    b.disabled = true;
+    try {
+      estado.usuario = await api('telegramVincular');
+      guardarSesion();
+      pintarTelegram();
+      avisar('Avisos de Telegram activados. Te hemos enviado un mensaje de prueba.');
+    } catch (e) { mostrarError(formTg, e.message); }
+    finally { b.disabled = false; }
+  });
+  tgBtn('quitar').addEventListener('click', async () => {
+    if (!confirm('¿Dejar de recibir avisos en Telegram?')) return;
+    try {
+      estado.usuario = await api('telegramQuitar');
+      guardarSesion();
+      dlgTg.close();
+      avisar('Avisos de Telegram desactivados.');
+    } catch (e) { mostrarError(formTg, e.message); }
   });
 
   document.querySelectorAll('[data-salir]').forEach(b => b.addEventListener('click', cerrarSesion));
