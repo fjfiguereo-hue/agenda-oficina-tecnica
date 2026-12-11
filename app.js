@@ -192,18 +192,26 @@
     });
   }
 
+  const nombreCorto = n => String(n || '').split(' ')[0];
+
   function aEvento(c) {
     const ajena = !c.propia;
     const color = (TIPOS[c.tipo] || TIPOS['Reunión']).color;
+    const yo = estado.usuario.id;
+    const otros = (c.participantes || []).filter(p => p.id !== yo).map(p => nombreCorto(p.nombre));
+    let prefijo = '';
+    if (ajena) prefijo = nombreCorto(c.autor) + ' · ';
+    else if (c.asignada && otros.length) prefijo = (c.encargo ? 'Encargo → ' : 'Con ') + otros.join(', ') + ' · ';
     return {
       id: c.id,
-      title: (ajena ? c.autor.split(' ')[0] + ' · ' : '') + c.titulo,
+      title: prefijo + c.titulo,
       start: c.inicio,
       end: c.todoElDia ? sumarDias(c.fin, 1) : c.fin,
       allDay: c.todoElDia,
-      backgroundColor: color,
+      // Un encargo (el jefe no asiste) se pinta en blanco con borde de color.
+      backgroundColor: c.encargo ? '#ffffff' : color,
       borderColor: color,
-      textColor: '#fff',
+      textColor: c.encargo ? color : '#fff',
       editable: c.editable,
       classNames: ajena ? ['evento-ajeno'] : [],
       extendedProps: { cita: c }
@@ -246,7 +254,8 @@
       events: async (info, ok, mal) => {
         try {
           const citas = await api('listarCitas', { desde: aLocal(info.start), hasta: aLocal(info.end) });
-          ok(citas.filter(c => !estado.filtroPersona || c.usuarioId === estado.filtroPersona).map(aEvento));
+          ok(citas.filter(c => !estado.filtroPersona || c.usuarioId === estado.filtroPersona ||
+            (c.participantes || []).some(p => p.id === estado.filtroPersona)).map(aEvento));
         } catch (e) {
           if (e.codigo !== 401) avisar(e.message, true);
           mal(e);
@@ -260,7 +269,7 @@
   async function moverCita(info) {
     const c = info.event.extendedProps.cita;
     const ev = info.event;
-    const datos = Object.assign({}, c);
+    const datos = Object.assign({}, c, { asignados: (c.participantes || []).map(p => p.id) });
     if (c.todoElDia) {
       datos.inicio = aDia(ev.start);
       datos.fin = ev.end ? sumarDias(aDia(ev.end), -1) : datos.inicio;
@@ -269,8 +278,8 @@
       datos.fin = ev.end ? aLocal(ev.end) : sumarMinutos(datos.inicio, 60);
     }
     try {
-      await api('editarCita', { id: c.id, cita: datos });
-      avisar('Cita movida.');
+      const r = await api('editarCita', { id: c.id, cita: datos });
+      avisar('Cita movida.' + textoAvisados(r.avisados));
       estado.calendario.refetchEvents();
     } catch (e) {
       info.revert();
@@ -295,6 +304,45 @@
   })();
 
   const formCita = $('#form-cita');
+
+  // Participantes: el jefe elige quién va (él incluido o no).
+  const fsPart = document.createElement('fieldset');
+  fsPart.className = 'tipos';
+  fsPart.id = 'participantes-cita';
+  fsPart.hidden = true;
+  fsPart.innerHTML = '<legend>Participantes</legend>';
+  const notaPart = document.createElement('p');
+  notaPart.className = 'nota';
+  notaPart.hidden = true;
+  notaPart.textContent = 'Cada persona marcada recibe un correo. Desmarca «Yo» si es un encargo y no vas a asistir.';
+  const infoPart = document.createElement('p');
+  infoPart.className = 'autor-cita';
+  infoPart.hidden = true;
+  $('#tipos-cita').after(fsPart, notaPart, infoPart);
+
+  function pintarParticipantes(marcados, editable) {
+    fsPart.querySelectorAll('label').forEach(l => l.remove());
+    const yo = estado.usuario;
+    const lista = estado.usuarios.filter(u => u.activo || marcados.includes(u.id))
+      .sort((a, b) => (a.id === yo.id ? -1 : b.id === yo.id ? 1 : a.nombre.localeCompare(b.nombre, 'es')));
+    if (!lista.some(u => u.id === yo.id)) lista.unshift(yo);
+    lista.forEach(u => {
+      const lab = document.createElement('label');
+      lab.innerHTML = '<input type="checkbox" name="asignado"><span></span>';
+      const inp = lab.querySelector('input');
+      inp.value = u.id;
+      inp.checked = marcados.includes(u.id);
+      inp.disabled = !editable;
+      const span = lab.querySelector('span');
+      span.style.setProperty('--c', '#1F3670');
+      span.textContent = u.id === yo.id ? 'Yo' : u.nombre;
+      fsPart.append(lab);
+    });
+  }
+
+  function textoAvisados(n) {
+    return n ? ' Se ha avisado por correo a ' + n + (n === 1 ? ' persona.' : ' personas.') : '';
+  }
 
   function ajustarCamposFecha(todoElDia) {
     ['inicio', 'fin'].forEach(n => {
@@ -342,6 +390,18 @@
     autor.hidden = !cita || cita.propia;
     if (cita && !cita.propia) autor.textContent = 'De ' + cita.autor;
     formCita.querySelectorAll('input, textarea').forEach(el => { el.disabled = !editable; });
+
+    const esJefe = estado.usuario.rol === 'jefe';
+    const marcados = cita ? (cita.participantes || []).map(p => p.id) : [estado.usuario.id];
+    fsPart.hidden = notaPart.hidden = !esJefe;
+    if (esJefe) pintarParticipantes(marcados, editable);
+    const asignadaPorOtro = cita && cita.asignada && !cita.propia;
+    infoPart.hidden = esJefe || !cita || !cita.asignada;
+    if (!infoPart.hidden) {
+      infoPart.textContent = (asignadaPorOtro ? 'Asignada por ' + cita.autor + ' · ' : '') +
+        'Participantes: ' + cita.participantes.map(p => p.id === estado.usuario.id ? 'tú' : p.nombre).join(', ');
+    }
+    if (asignadaPorOtro) autor.hidden = true;
     $('#btn-guardar').hidden = !editable;
     $('#btn-borrar').hidden = !cita || !editable;
     $('[data-cerrar]', formCita).textContent = editable ? 'Cancelar' : 'Cerrar';
@@ -363,17 +423,21 @@
       ubicacion: formCita.ubicacion.value,
       descripcion: formCita.descripcion.value
     };
+    if (estado.usuario.rol === 'jefe') {
+      cita.asignados = [...fsPart.querySelectorAll('[name=asignado]:checked')].map(i => i.value);
+      if (!cita.asignados.length) { mostrarError(formCita, 'Marca al menos un participante.'); return; }
+    }
     const boton = $('#btn-guardar');
     boton.disabled = true;
     try {
       if (estado.citaAbierta) {
-        await api('editarCita', { id: estado.citaAbierta.id, cita });
-        avisar('Cita guardada.');
+        const r = await api('editarCita', { id: estado.citaAbierta.id, cita });
+        avisar('Cita guardada.' + textoAvisados(r.avisados));
       } else {
         const r = await api('crearCita', { cita });
         avisar(r.aviso === 'enviado' ? 'Cita añadida. Se ha avisado al jefe por correo.'
           : r.aviso === 'error' ? 'Cita añadida, pero no se pudo enviar el correo al jefe.'
-          : 'Cita añadida.');
+          : 'Cita añadida.' + textoAvisados(r.avisados));
       }
       $('#dlg-cita').close();
       estado.calendario.refetchEvents();
@@ -388,9 +452,9 @@
     const c = estado.citaAbierta;
     if (!c || !confirm('¿Borrar «' + c.titulo + '»? No se puede deshacer.')) return;
     try {
-      await api('borrarCita', { id: c.id });
+      const r = await api('borrarCita', { id: c.id });
       $('#dlg-cita').close();
-      avisar('Cita borrada.');
+      avisar('Cita borrada.' + textoAvisados(r.avisados));
       estado.calendario.refetchEvents();
     } catch (e) {
       mostrarError(formCita, e.message);
