@@ -8,7 +8,7 @@
     'Salida':     { color: '#2E7D4F' },
     'Inspección': { color: '#E36B2F' }
   };
-  const ROLES = { tecnico: 'Técnico', admin: 'Administrador', jefe: 'Jefe' };
+  const ROLES = { tecnico: 'Técnico', inspectora: 'Inspectora', comunicacion: 'Comunicación', revisora_gecor: 'Revisora Gecor', admin: 'Administrador', jefe: 'Jefe' };
   const CLAVE_SESION = 'agendaOT.sesion';
 
   const $ = (s, r = document) => r.querySelector(s);
@@ -640,6 +640,14 @@
     $('#valor-clave').textContent = r.claveTemporal;
     $('#dlg-clave').showModal();
   }
+
+  // La lista de roles del alta sale de ROLES (así no hay que tocar index.html).
+  (function () {
+    const sel = $('#form-usuario [name=rol]');
+    sel.innerHTML = '';
+    Object.entries(ROLES).forEach(([v, t]) => sel.append(new Option(t, v)));
+    sel.value = 'tecnico';
+  })();
 
   $('#form-usuario').addEventListener('submit', async (ev) => {
     ev.preventDefault();
