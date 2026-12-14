@@ -172,7 +172,7 @@
     <form method="dialog">
       <h2>Avisos en el móvil</h2>
       <div data-paso="inactivo">
-        <p>Recibe un aviso en Telegram cada vez que te asignen una reunión, cita, salida o inspección.</p>
+        <p data-tg="explica">Recibe un aviso en Telegram cada vez que te asignen una reunión, cita, salida o inspección.</p>
         <ol style="padding-left:20px;line-height:1.5">
           <li>Pulsa <b>Abrir Telegram</b> y, en el chat del bot, pulsa <b>Iniciar</b>.</li>
           <li>Vuelve aquí y pulsa <b>Ya he pulsado Iniciar</b>.</li>
@@ -198,6 +198,9 @@
 
   function pintarTelegram() {
     const activo = !!estado.usuario.telegram;
+    tgBtn('explica').textContent = estado.usuario.rol === 'jefe'
+      ? 'Recibe un aviso en Telegram cada vez que alguien del equipo añada una reunión, cita, salida o inspección, y cuando te asignen algo.'
+      : 'Recibe un aviso en Telegram cada vez que te asignen una reunión, cita, salida o inspección.';
     $('[data-paso="inactivo"]', dlgTg).hidden = activo;
     $('[data-paso="activo"]', dlgTg).hidden = !activo;
     tgBtn('quitar').hidden = !activo;
