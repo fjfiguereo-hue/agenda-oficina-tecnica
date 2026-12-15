@@ -9,7 +9,8 @@
     'Salida':         { color: '#2E7D4F', ico: '🚗' },
     'Inspección':     { color: '#E36B2F', ico: '🔍' },
     'Vacaciones':     { color: '#C2185B', ico: '🏖️', personal: true },
-    'Bolsa de horas': { color: '#5E35B1', ico: '⏱️', personal: true }
+    'Bolsa de horas': { color: '#5E35B1', ico: '⏱️', personal: true },
+    'Tarea':          { color: '#1F3670', ico: '📋', soloJefe: true }
   };
   const ROLES = { tecnico: 'Técnico', inspectora: 'Inspectora', comunicacion: 'Comunicación', revisora_gecor: 'Revisora Gecor', admin: 'Administrador', jefe: 'Jefe' };
   const CLAVE_SESION = 'agendaOT.sesion';
@@ -411,6 +412,7 @@
       span.style.setProperty('--c', t.color);
       span.querySelector('i').remove();
       span.append(t.ico + '\u00a0' + nombre);
+      if (t.soloJefe) lab.dataset.soloJefe = '1';
       fs.append(lab);
       // Vacaciones: siempre días completos. Ambos tipos personales: título opcional.
       input.addEventListener('change', () => {
@@ -523,6 +525,8 @@
     const esJefe = estado.usuario.rol === 'jefe';
     const marcados = cita ? (cita.participantes || []).map(p => p.id) : [estado.usuario.id];
     fsPart.hidden = notaPart.hidden = !esJefe;
+    // «Tarea» solo la ve el jefe al crear (los demás la ven si se la abren ya asignada).
+    formCita.querySelectorAll('[data-solo-jefe]').forEach(l => { l.hidden = !esJefe && !(cita && cita.tipo === l.querySelector('input').value); });
     if (esJefe) pintarParticipantes(marcados, editable);
     const asignadaPorOtro = cita && cita.asignada && !cita.propia;
     infoPart.hidden = esJefe || !cita || !cita.asignada;
