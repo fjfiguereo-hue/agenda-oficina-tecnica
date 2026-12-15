@@ -2,11 +2,14 @@
 (function () {
   'use strict';
 
+  // El color del calendario es el de cada trabajador; el tipo se distingue por su icono.
   const TIPOS = {
-    'Reunión':    { color: '#1F3670' },
-    'Cita':       { color: '#0088B3' },
-    'Salida':     { color: '#2E7D4F' },
-    'Inspección': { color: '#E36B2F' }
+    'Reunión':        { color: '#1F3670', ico: '👥' },
+    'Cita':           { color: '#0088B3', ico: '📅' },
+    'Salida':         { color: '#2E7D4F', ico: '🚗' },
+    'Inspección':     { color: '#E36B2F', ico: '🔍' },
+    'Vacaciones':     { color: '#C2185B', ico: '🏖️', personal: true },
+    'Bolsa de horas': { color: '#5E35B1', ico: '⏱️', personal: true }
   };
   const ROLES = { tecnico: 'Técnico', inspectora: 'Inspectora', comunicacion: 'Comunicación', revisora_gecor: 'Revisora Gecor', admin: 'Administrador', jefe: 'Jefe' };
   const CLAVE_SESION = 'agendaOT.sesion';
@@ -269,14 +272,32 @@
   // ------------------------------------------------------------ calendario
   function esMovil() { return window.matchMedia('(max-width: 720px)').matches; }
 
-  function pintarLeyenda() {
-    $('#leyenda').innerHTML = '';
+  // Leyenda: los iconos de cada tipo y el color de cada persona que sale en pantalla.
+  function pintarLeyenda(citas) {
+    const ul = $('#leyenda');
+    ul.innerHTML = '';
     Object.entries(TIPOS).forEach(([nombre, t]) => {
       const li = document.createElement('li');
+      li.textContent = t.ico + '\u00a0' + nombre;
+      ul.append(li);
+    });
+    const gente = new Map();
+    const yo = estado.usuario;
+    if (yo) gente.set(yo.id, { nombre: 'Yo', color: yo.color });
+    (citas || []).forEach(c => {
+      if (!gente.has(c.usuarioId) && !c.encargo) gente.set(c.usuarioId, { nombre: nombreCorto(c.autor), color: c.color });
+      (c.participantes || []).forEach(p => { if (!gente.has(p.id)) gente.set(p.id, { nombre: nombreCorto(p.nombre), color: p.color }); });
+    });
+    const sep = document.createElement('li');
+    sep.className = 'sep-leyenda';
+    ul.append(sep);
+    gente.forEach(g => {
+      if (!g.color) return;
+      const li = document.createElement('li');
       li.innerHTML = '<i></i>';
-      li.querySelector('i').style.background = t.color;
-      li.append(nombre);
-      $('#leyenda').append(li);
+      li.querySelector('i').style.background = g.color;
+      li.append(g.nombre);
+      ul.append(li);
     });
   }
 
@@ -284,7 +305,8 @@
 
   function aEvento(c) {
     const ajena = !c.propia;
-    const color = (TIPOS[c.tipo] || TIPOS['Reunión']).color;
+    const color = c.color || (TIPOS[c.tipo] || TIPOS['Reunión']).color;
+    const ico = (TIPOS[c.tipo] || {}).ico || '';
     const yo = estado.usuario.id;
     const otros = (c.participantes || []).filter(p => p.id !== yo).map(p => nombreCorto(p.nombre));
     let prefijo = '';
@@ -292,7 +314,7 @@
     else if (c.asignada && otros.length) prefijo = (c.encargo ? 'Encargo → ' : 'Con ') + otros.join(', ') + ' · ';
     return {
       id: c.id,
-      title: prefijo + c.titulo,
+      title: (ico ? ico + '\u00a0' : '') + prefijo + c.titulo,
       start: c.inicio,
       end: c.todoElDia ? sumarDias(c.fin, 1) : c.fin,
       allDay: c.todoElDia,
@@ -342,8 +364,10 @@
       events: async (info, ok, mal) => {
         try {
           const citas = await api('listarCitas', { desde: aLocal(info.start), hasta: aLocal(info.end) });
-          ok(citas.filter(c => !estado.filtroPersona || c.usuarioId === estado.filtroPersona ||
-            (c.participantes || []).some(p => p.id === estado.filtroPersona)).map(aEvento));
+          const vistas = citas.filter(c => !estado.filtroPersona || c.usuarioId === estado.filtroPersona ||
+            (c.participantes || []).some(p => p.id === estado.filtroPersona));
+          pintarLeyenda(vistas);
+          ok(vistas.map(aEvento));
         } catch (e) {
           if (e.codigo !== 401) avisar(e.message, true);
           mal(e);
@@ -385,13 +409,28 @@
       input.value = nombre;
       const span = lab.querySelector('span');
       span.style.setProperty('--c', t.color);
-      span.querySelector('i').style.background = t.color;
-      span.append(nombre);
+      span.querySelector('i').remove();
+      span.append(t.ico + '\u00a0' + nombre);
       fs.append(lab);
+      // Vacaciones: siempre días completos. Ambos tipos personales: título opcional.
+      input.addEventListener('change', () => {
+        if (nombre === 'Vacaciones' && !formCita.todoElDia.checked) {
+          formCita.todoElDia.checked = true;
+          ajustarCamposFecha(true);
+        }
+        ajustarTitulo();
+      });
     });
   })();
 
   const formCita = $('#form-cita');
+
+  function ajustarTitulo() {
+    const t = formCita.querySelector('[name=tipo]:checked');
+    const personal = !!(t && TIPOS[t.value].personal);
+    formCita.titulo.required = !personal;
+    formCita.titulo.placeholder = personal ? 'Opcional (p. ej.: Semana Santa)' : 'Ej.: Inspección obra C/ Larga';
+  }
 
   // Participantes: el jefe elige quién va (él incluido o no).
   const fsPart = document.createElement('fieldset');
@@ -422,7 +461,7 @@
       inp.checked = marcados.includes(u.id);
       inp.disabled = !editable;
       const span = lab.querySelector('span');
-      span.style.setProperty('--c', '#1F3670');
+      span.style.setProperty('--c', u.color || '#1F3670');
       span.textContent = u.id === yo.id ? 'Yo' : u.nombre;
       fsPart.append(lab);
     });
@@ -472,6 +511,8 @@
     formCita.ubicacion.value = d.ubicacion || '';
     formCita.descripcion.value = d.descripcion || '';
     formCita.querySelectorAll('[name=tipo]').forEach(r => { r.checked = r.value === d.tipo; });
+    if (cita && cita.titulo === cita.tipo && TIPOS[cita.tipo] && TIPOS[cita.tipo].personal) formCita.titulo.value = '';
+    ajustarTitulo();
 
     $('#titulo-dlg-cita').textContent = !cita ? 'Nueva cita' : editable ? 'Editar cita' : 'Detalle de la cita';
     const autor = $('#autor-cita');
@@ -595,10 +636,21 @@
       const tr = document.createElement('tr');
       if (!u.activo) tr.className = 'inactivo';
       const yo = u.id === estado.usuario.id;
-      tr.innerHTML = '<td></td><td></td><td><select></select></td><td><span class="etiqueta"></span></td>' +
+      tr.innerHTML = '<td><input type="color" class="color-usuario" title="Color en el calendario"></td><td></td><td></td><td><select></select></td><td><span class="etiqueta"></span></td>' +
         '<td><button class="btn secundario mini" data-a="clave">Nueva contraseña</button> <button class="btn mini" data-a="activo"></button></td>';
-      tr.children[0].textContent = u.nombre + (yo ? ' (yo)' : '');
-      tr.children[1].textContent = u.email;
+      tr.children[1].textContent = u.nombre + (yo ? ' (yo)' : '');
+      tr.children[2].textContent = u.email;
+      const col = tr.querySelector('.color-usuario');
+      col.value = (u.color || '#7F7F7F').toLowerCase();
+      col.addEventListener('change', async () => {
+        try {
+          await api('editarUsuario', { id: u.id, usuario: { color: col.value } });
+          avisar('Color de ' + u.nombre + ' actualizado.');
+          if (yo) estado.usuario.color = col.value;
+          estado.calendario.refetchEvents();
+        } catch (e) { avisar(e.message, true); }
+        pintarUsuarios();
+      });
       const sel = tr.querySelector('select');
       Object.entries(ROLES).forEach(([v, t]) => { const o = new Option(t, v); sel.append(o); });
       sel.value = u.rol;
@@ -668,6 +720,13 @@
 
   // ------------------------------------------------------------ arranque
   pintarLeyenda();
+
+  // Columna de color en la tabla de usuarios y pequeños estilos (sin tocar index.html ni styles.css).
+  $('.tabla-usuarios thead tr').insertAdjacentHTML('afterbegin', '<th>Color</th>');
+  document.head.insertAdjacentHTML('beforeend', '<style>' +
+    '.leyenda .sep-leyenda{width:1px;height:14px;background:#cfd5e1;margin:0 2px}' +
+    '.color-usuario{width:34px;height:26px;padding:0;border:1px solid #d9dde6;border-radius:6px;background:none;cursor:pointer}' +
+    '</style>');
   (async function arrancar() {
     if (typeof FullCalendar === 'undefined') {
       document.body.innerHTML = '<p style="padding:24px;font-family:sans-serif">No se pudo cargar el calendario. Revisa la conexión a internet y recarga la página.</p>';
